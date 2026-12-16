@@ -1,0 +1,14 @@
+{
+  "name": "kor",
+  "version": "0.24.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build.ts",
+    "dev": "bun --hot build.ts --serve"
+  },
+  "dependencies": {
+    "cannon-es": "0.20.0",
+    "three": "0.180.0"
+  }
+}
