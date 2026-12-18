@@ -1,3 +1,7 @@
+import { gpu } from "./gpu.js";
+gpu();
+import { services } from "./network.js";
+services();
 import { language } from "./language.js";
 language();
 import { init } from "./models.js";

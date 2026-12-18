@@ -110,6 +110,15 @@ function cape(m, color) {
 }
 export function dress(m) {
   const fittings = armor(m);
+  m.breakPlate = (zone) => {
+    const piece = fittings.find(
+      (part) => !part.broken && (part.parent === m.helm) === (zone === "head"),
+    );
+    if (piece) {
+      piece.broken = true;
+      piece.visible = false;
+    }
+  };
   const mat = (m.mirrorSkin.material = m.mirrorSkin.material.clone());
   const old = m.dispose;
   const canWear = [
@@ -164,7 +173,8 @@ export function dress(m) {
   m.setDetail = (low) => {
     if (low === m.low) return;
     m.low = low;
-    for (const part of fittings) part.visible = !low || part.parent === m.helm;
+    for (const part of fittings)
+      part.visible = !part.broken && (!low || part.parent === m.helm);
     for (const [node, full, lite] of meshes) node.geometry = low ? lite : full;
   };
   m.updateGear = (t, dt) => {
@@ -264,6 +274,7 @@ export function avatar(scene) {
       );
   };
   return (home, x, z, v, t) => {
+    mat.color.set([0xaaa598, 0xba7251, 0x668cc4, 0x95ab76][v.dye || 0]);
     root.visible = !home;
     if (home) return;
     root.position.set(
@@ -318,6 +329,9 @@ export function finishMetal(mat, rain, wear) {
  normal=normalize(normal+vec3(offset*drop*5.+vec2(scar*.48),0.));
  roughnessFactor=mix(roughnessFactor,.09,drop);
  diffuseColor.rgb+=vec3(.3)*scar;
+ float grime=smoothstep(.55,1.,hash)*wear;
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.06,.024,.012),.56*grime);
+ roughnessFactor+=grime*.14;
  `,
       );
   };

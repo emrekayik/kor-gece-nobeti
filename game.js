@@ -207,6 +207,7 @@ function enableAudio() {
 }
 function hints() {
   const hints = pad ? ["↑ ↓|Gezin", "A / ×|Seç"] : ["↑ ↓|Gezin", "Enter|Seç"];
+  if (state === "run") $("stance").textContent = "";
   if (state === "pick") hints[0] = "↑ ↓|Mağaza · Ücretsiz seçimle devam";
   if (state === "settings" || state === "camp") hints[0] = "← →|Değiştir";
   if (!["home", "pick"].includes(state))
@@ -242,8 +243,8 @@ function hints() {
       " Kilit · " +
       keyName(5) +
       " Atıl";
-  $("manual").innerHTML = (
-    pad
+  $("manual").innerHTML =
+    (pad
       ? [
           "Sol çubuk",
           "Sağ çubuk",
@@ -270,38 +271,41 @@ function hints() {
           "K + J",
           "L basılı",
         ]
-  )
-    .map((key) =>
-      pad
-        ? key
-        : key.replace(/Boşluk|\b[A-Z]\b/g, (k) => {
-            const id = k === "Boşluk" ? "Space" : "Key" + k;
-            return (prefs.keys[id] || k).replace("Key", "");
-          }),
     )
-    .map(
-      (key, i) =>
-        "<span>" +
-        [
-          "Hareket",
-          "Bakış",
-          "Seri saldırı / Ateş",
-          "Ağır saldırı",
-          "Kalkan",
-          "Silah değiştir",
-          "Hedef kilidi",
-          "Hedef değiştir",
-          "Atıl",
-          "Duraklat",
-          "Geri",
-          "Kalkan itişi",
-          "Güç biriktir",
-        ][i] +
-        "<b>" +
-        key +
-        "</b></span>",
-    )
-    .join("");
+      .map((key) =>
+        pad
+          ? key
+          : key.replace(/Boşluk|\b[A-Z]\b/g, (k) => {
+              const id = k === "Boşluk" ? "Space" : "Key" + k;
+              return (prefs.keys[id] || k).replace("Key", "");
+            }),
+      )
+      .map(
+        (key, i) =>
+          "<span>" +
+          [
+            "Hareket",
+            "Bakış",
+            "Seri saldırı / Ateş",
+            "Ağır saldırı",
+            "Kalkan",
+            "Silah değiştir",
+            "Hedef kilidi",
+            "Hedef değiştir",
+            "Atıl",
+            "Duraklat",
+            "Geri",
+            "Kalkan itişi",
+            "Güç biriktir",
+          ][i] +
+          "<b>" +
+          key +
+          "</b></span>",
+      )
+      .join("") +
+    "<span>Silah çarkı<b>" +
+    (pad ? (ps() ? "Share" : "Back") : "Tab") +
+    "</b></span>";
 }
 function highlight(n, feedback = true) {
   if (!entries.length) return;
@@ -312,7 +316,8 @@ function highlight(n, feedback = true) {
     el.tabIndex = i === selection ? 0 : -1;
     if (i === selection) el.focus?.({ preventScroll: true });
   });
-  entries[selection]?.scrollIntoView?.({ block: "nearest" });
+  if (state !== "wheel")
+    entries[selection]?.scrollIntoView?.({ block: "nearest" });
   menuCaption();
   if (feedback && old !== selection) {
     beep(480, 0.064, 330);
@@ -540,6 +545,7 @@ function screen(s, index = 0) {
     home = s === "home" || (sub && parentMenu === "home");
   hero.visible = home;
   if (s !== "photo") v.photo = null;
+  if (s === "run") $("stance").textContent = "";
   if (s !== "run") {
     mouse = 0;
     queued = false;
@@ -547,6 +553,8 @@ function screen(s, index = 0) {
     keys.clear();
     if (document.pointerLockElement) document.exitPointerLock();
   }
+  $("wheel").hidden = s !== "wheel";
+  $("lodge").hidden = s !== "lodge" && s !== "visit";
   $("home").hidden = s !== "home";
   $("hud").hidden = s !== "run";
   $("panel").hidden = ["home", "run"].includes(s);
@@ -595,6 +603,7 @@ function screen(s, index = 0) {
       "play",
       "camp",
       "help",
+      "openLodge",
       "settings",
     ],
     camp: [
@@ -654,6 +663,7 @@ function returnSub() {
   } else screen("home", parentIndex);
 }
 function nav(direction) {
+  if (state === "wheel") return highlight(selection + Math.sign(direction));
   if (state === "journal") {
     page = (page + Math.sign(direction) + pages.length) % pages.length;
     book();
@@ -803,10 +813,16 @@ function enemy(type, x, z) {
     m.hp += 1;
     m.ready = time + 0.75;
   }
+  if (stats?.story) m.hp *= 1 / (1 + Math.max(0, level - 5) * 0.018);
   if (profile.endless) m.hp *= 1.15 ** Math.max(0, level - 5);
+  if (stats?.mod) m.hp *= stats.mod.enemyHealth;
   if (stats?.event === 1) m.speed *= 1.22;
   m.maximum = m.hp;
   m.outfit?.(role);
+  if (type === "boss" && m.mirrorSkin)
+    m.mirrorSkin.material.color.set(
+      [0xd3af75, 0x77aa70, 0xae99c5, 0xff7142, 0x82d3ff, 0xffcb69][storyId()],
+    );
   enemies.push(m);
   return m;
 }
@@ -856,10 +872,227 @@ $("resumeHome").onclick = $("resumeWave").onclick = () => {
   wave(true);
   capture();
 };
-function start(daily = false) {
+let wheelIndex = 0,
+  backIndex = 0,
+  calibration = 0,
+  framesSeen = 0,
+  triggerMode = -1;
+const arm = () => Progress.weapons[v.weapon] || Progress.weapons[0];
+function selectWeapon(id) {
+  v.weapon = id;
+  v.sword = arm().melee;
+  if (stats) stats.weapon = id;
+  charge = heavyQueue = queued = swing = v.swing = 0;
+  fire = switchWait = 0.18;
+  triggerMode = -1;
+}
+function wheel() {
+  if (guestMode) return;
+  if (state !== "run" || victory || swing > 0) return;
+  wheelIndex = v.weapon || 0;
+  screen("wheel");
+  $("panel").hidden = $("hint").hidden = $("pad").hidden = true;
+  const box = $("wheel");
+  box.replaceChildren();
+  for (const w of Progress.weapons) {
+    const b = document.createElement("button"),
+      angle = (tau * w.id) / 7;
+    b.style.left = 50 + 35 * Math.sin(angle) + "%";
+    b.style.top = 50 - 36 * Math.cos(angle) + "%";
+    b.textContent = w.name + (stats.evolution?.[w.id] ? " ✦" : "");
+    b.onclick = () => {
+      selectWeapon(w.id);
+      screen("run");
+      capture();
+    };
+    box.append(b);
+  }
+  bindMenu(Array.from(box.children), wheelIndex);
+}
+function say(line) {
+  if (!profile.voice || !prefs.sound || !window.speechSynthesis) return;
+  const voice = new SpeechSynthesisUtterance(line);
+  voice.lang = "tr-TR";
+  voice.rate = 0.95;
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(voice);
+}
+const storyId = () =>
+  stats?.story
+    ? Math.min(5, Math.floor((level - 1) / 5))
+    : (stats?.map ?? profile.arena);
+function lodge(index = 0) {
+  if (state !== "lodge") {
+    backIndex = selection;
+    screen("lodge");
+  }
+  $("actions").hidden = true;
+  $("title").textContent = "Nöbet evi";
+  $("label").textContent = "KOR  /  " + profile.bank + " MÜHÜR";
+  $("detail").textContent = "Altı bölge · Her bölgede beş dalga";
+  const list = $("lodge");
+  list.replaceChildren();
+  function add(name, value, fn) {
+    const item = document.createElement("button");
+    item.textContent = name + "   " + value;
+    item.onclick = fn;
+    list.append(item);
+  }
+  function toggle(key, title, def = false) {
+    add(title, (profile[key] ?? def) ? "◆" : "◇", () => {
+      profile[key] = !(profile[key] ?? def);
+      save();
+      lodge(selection);
+    });
+  }
+  add("Hikâyeli sefer", "→", () => {
+    profile.endless = false;
+    start(false, "story");
+    capture();
+  });
+  add("Zindan", "→", () => {
+    profile.endless = false;
+    start(false, "dungeon");
+    capture();
+  });
+  for (const [key, title, values] of [
+    ["dye", "Zırh", ["Çelik", "Bakır", "Safir", "Yosun"]],
+    [
+      "trait",
+      "Nişan",
+      ["Denge", "Kartal · hız +%10", "Kurt · hasar +%10", "Ayı · can +20"],
+    ],
+  ]) {
+    add(title, values[profile[key] || 0], () => {
+      profile[key] = ((profile[key] || 0) + 1) % values.length;
+      save();
+      lodge(selection);
+    });
+  }
+  toggle("voice", "Türkçe anlatım");
+  toggle("quiet", "Düşük kamera hareketi");
+  toggle("contrast", "Yüksek kontrast");
+  toggle("gore", "Kan izleri", true);
+  toggle("assist", "Otomatik hedef", false);
+  toggle("adaptiveTrigger", "DualSense · macOS");
+  toggle("cinema", "Sinematik renkler", true);
+  add("Grafik testi", "5 sn", () => {
+    calibration = 5;
+    framesSeen = 0;
+    screen("home");
+    $("homeCopy").textContent = "Grafik testi…";
+  });
+  add("WebGPU · renk geçişi", profile.gpu ? "◆" : "◇", () => {
+    profile.gpu = !profile.gpu;
+    save();
+    lodge(selection);
+    useGPU();
+  });
+  add("Mod", profile.mod ? "Sıfırla" : "JSON", () => {
+    if (profile.mod) {
+      delete profile.mod;
+      save();
+      lodge(selection);
+    } else $("modFile").click();
+  });
+  add("İki oyuncu · Kayıt · Sıralama", "→", () => window.services?.());
+  add("Geri", "", () => action("back"));
+  bindMenu(Array.from(list.children), index);
+}
+$("openLodge").onclick = () => lodge();
+$("modFile").onchange = async (e) => {
+  try {
+    const f = e.target.files[0];
+    if (!f || f.size > 4096) throw Error();
+    profile.mod = Progress.modRules(JSON.parse(await f.text()));
+    save();
+    lodge(selection);
+  } catch {
+    $("detail").textContent = "Geçersiz mod";
+  }
+  e.target.value = "";
+};
+function visit() {
+  screen("visit");
+  $("actions").hidden = true;
+  $("label").textContent = "KOR   /   " + stats.coins + " SİKKE";
+  $("title").textContent = "Yol ayrımı";
+  $("detail").textContent = Progress.chapters[Math.floor(level / 5)][1];
+  const list = $("lodge");
+  list.replaceChildren();
+  for (const [name, price, fn] of [
+    ["Demirci · hasar +%25", 12, () => (stats.damage *= 1.25)],
+    ["Tüccar · ek atış", 15, () => stats.count++],
+    ["Dinlen · tam can", 0, () => (stats.hp = stats.max)],
+  ]) {
+    const b = document.createElement("button");
+    b.textContent = name + "   " + price + " ◈";
+    b.onclick = () => {
+      if (stats.coins < price) {
+        $("detail").textContent = "Sikke yetersiz";
+        return;
+      }
+      stats.coins -= price;
+      fn();
+      wave();
+      capture();
+    };
+    list.append(b);
+  }
+  bindMenu(Array.from(list.children));
+}
+function bossMove(m) {
+  const k = storyId();
+  message(Progress.chapters[k][2], 1.4);
+  if (k === 0) {
+    m.rush = 0.4;
+    m.heading = bearing(m);
+  }
+  if (k === 1 || k === 2) {
+    for (const sign of [-1, 1])
+      if (enemies.length < 46)
+        enemy(k === 1 ? "swift" : "warden", sign * 11, -6);
+  }
+  if (k === 3) for (let i = 0; i < 12; i++) cast(m, (tau * i) / 12);
+  if (k === 4) stats.cold = time + 2.3;
+  if (k === 5) for (let i = -4; i <= 4; i++) cast(m, i * 0.26);
+}
+function equipmentTick() {
+  v.dye = profile.dye || 0;
+  v.gore = profile.gore !== false;
+  v.cinema = profile.cinema !== false;
+  v.evolved = !!stats?.evolution?.[v.weapon];
+  v.blood = v.gore ? stats?.blood || 0 : 0;
+  const mode =
+    state === "run" && profile.adaptiveTrigger && pad && ps()
+      ? v.weapon + 1
+      : 0;
+  if (triggerMode !== mode) {
+    triggerMode = mode;
+    window.webkit?.messageHandlers?.resistance?.postMessage(mode);
+  }
+  document.body?.classList.toggle("contrast", !!profile.contrast);
+}
+
+function start(daily = false, mode = "") {
   enableAudio();
   level = kills = 0;
   stats = Progress.startStats(profile);
+  stats.story = mode === "story";
+  stats.dungeon = mode === "dungeon";
+  stats.mod = profile.mod;
+  stats.damage *= profile.mod?.damage || 1;
+  stats.speed *= profile.mod?.speed || 1;
+  if (profile.trait === 1) stats.speed *= 1.1;
+  if (profile.trait === 2) stats.damage *= 1.1;
+  if (profile.trait === 3) {
+    stats.hp += 20;
+    stats.max += 20;
+  }
+  stats.style = 0;
+  stats.mastery = Array(7).fill(0);
+  stats.evolution = {};
+
   Progress.spec(stats, profile);
   stats.seed = daily
     ? Progress.dayKey()
@@ -868,11 +1101,15 @@ function start(daily = false) {
       : 0;
   stats.daily = daily ? stats.seed : 0;
   stats.map = daily ? stats.seed % 6 : profile.arena;
+  if (stats.dungeon || stats.story)
+    stats.seed = Math.floor(Math.random() * 1e8) + 1;
+  if (stats.dungeon) stats.map = 2;
   stats.seconds = stats.dealt = stats.parries = 0;
   stats.pack = [];
   stats.cursed = profile.curse;
   stats.tutorial = !profile.trained ? 1 : 0;
   v.sword = profile.job !== 3;
+  stats.weapon = v.sword ? 0 : 1;
   v.scars = 0;
   dx = 0;
   dz = -1;
@@ -883,8 +1120,12 @@ let activeMap,
   spawnRandom = Math.random;
 function arena() {
   if (!hero.visible && stats?.seed) {
-    if (activeMap?.seed !== stats.seed || activeMap.id !== stats.map)
-      activeMap = Progress.layout(stats.map, stats.seed);
+    if (
+      activeMap?.seed !== stats.seed ||
+      activeMap.id !== stats.map ||
+      !!activeMap.dungeon !== !!stats.dungeon
+    )
+      activeMap = Progress.layout(stats.map, stats.seed, stats.dungeon);
     return activeMap;
   }
   return Progress.arenas[profile.arena] ?? Progress.arenas[0];
@@ -895,6 +1136,8 @@ function occluded(q) {
 function wave(resuming = false) {
   clear();
   level++;
+  if (stats.story) stats.map = storyId();
+  if (stats.dungeon && !resuming) stats.seed += 717;
   spawnRandom = stats.seed
     ? Progress.randomStream(stats.seed + level * 977)
     : Math.random;
@@ -929,9 +1172,16 @@ function wave(resuming = false) {
   });
   time = spawn = cd = dash = immune = fire = 0;
   resetView();
+  v.weapon = stats.weapon ?? (v.sword ? 0 : 1);
+  v.sword = arm().melee;
   triggerPerk("wave");
   screen("run");
   message(arena().name.toLocaleUpperCase("tr"), 1.75);
+  if (stats.story || bossWave()) {
+    const line = Progress.chapters[storyId()][bossWave() ? 0 : 1];
+    message(line, 3);
+    say(line);
+  } else say("Dalga " + level);
   spawn = 1.4;
   if (bossWave()) enemy("boss", 0, -10);
   else {
@@ -1227,6 +1477,11 @@ $("camp").onclick = () => openSub("camp");
 );
 extra.forEach((k, i) => ($(k).onclick = () => adjust(i + 3, 1, true)));
 function panel(s) {
+  if (guestMode) return;
+  if (s === "lose" || s === "win") {
+    window.scoreRun?.(level, kills, !!stats.mod);
+    say(s === "win" ? "Şafak söktü" : "Alev söndü");
+  }
   if (s === "lose" || s === "win") checkpointRun(null);
   if (s === "win") {
     award(4);
@@ -1244,7 +1499,7 @@ function panel(s) {
   $("detail").textContent =
     "Dalga " +
     level +
-    (profile.endless ? " · " : " / 5   ·   ") +
+    (profile.endless ? " · " : stats.story ? " / 30 · " : " / 5   ·   ") +
     kills +
     " düşman yenildi" +
     "\n" +
@@ -1283,6 +1538,10 @@ $("return").onclick = returnSub;
 let dx = 0,
   dz = 1;
 function action(key) {
+  if (guestMode) {
+    if (key === "pause") net.socket.close();
+    return;
+  }
   if (state === "run") {
     if (victory && key !== "pause") return;
     if (key === "pause") panel("pause");
@@ -1294,7 +1553,7 @@ function action(key) {
     }
     if (typeof key === "number") target(key);
     if (key === "swap" && !switchWait && !swing && !charge) {
-      v.sword = !v.sword;
+      selectWeapon(v.sword ? 1 : 0);
       triggerPerk("swap");
       switchWait = 0.23;
       beep(310, 0.11, 620);
@@ -1315,6 +1574,15 @@ function action(key) {
   } else if (key === "confirm") confirm();
   else if (typeof key === "number") nav(key);
   else if (key === "back" || key === "pause") {
+    if (state === "wheel") {
+      screen("run");
+      capture();
+      return;
+    }
+    if (state === "lodge") {
+      screen("home", backIndex);
+      return;
+    }
     if (["photo", "journal", "help", "settings", "camp"].includes(state))
       returnSub();
     else if (state === "pause") {
@@ -1351,6 +1619,12 @@ document.onpointerlockchange = () => {
   if (!document.pointerLockElement && state === "run" && !pad) panel("pause");
 };
 window.onkeydown = (e) => {
+  if ($("net").open) return;
+  if (state === "run" && e.code === "Tab") {
+    e.preventDefault();
+    if (!e.repeat) wheel();
+    return;
+  }
   if (audio?.state === "suspended") enableAudio();
   if (mapping) {
     e.preventDefault();
@@ -1483,6 +1757,21 @@ function controls() {
     held = buttons;
     return [0, 0, 0, 0, false, false, false];
   }
+  if (
+    !guestMode &&
+    state === "run" &&
+    buttons[8] &&
+    !held[8] &&
+    !Object.values(prefs.buttons).includes(8)
+  ) {
+    wheel();
+    held = buttons;
+    return [];
+  }
+  if (state === "wheel" && Math.hypot(sticks[2], sticks[3]) > 0.55) {
+    const n = Math.round((Math.atan2(sticks[2], -sticks[3]) * 7) / tau);
+    if ((n + 7) % 7 !== selection) highlight(n);
+  }
   const raw = buttons.slice();
   const wasPlaying = state === "run";
   if (state === "run") {
@@ -1495,7 +1784,7 @@ function controls() {
     ? 0
     : trigger(pad?.buttons[attackButton]);
   if (state === "run") buttons[7] = pressure > 0;
-  if (state === "run" && pressure && !held[7]) {
+  if (!guestMode && state === "run" && pressure && !held[7]) {
     queued = 0.16;
     queuedPressure = pressure;
   }
@@ -1748,6 +2037,25 @@ function hurt(m, amount, push, impulse) {
   }
   if (fury > 0) amount *= 2;
   stats.dealt = (stats.dealt || 0) + Math.min(amount, m.hp);
+  if (amount > 0) {
+    const height = (1.53 + Math.tan(v.pitch) * distance(m)) / m.scale.x;
+    if (height > 1.68) {
+      amount *= 1.48;
+      m.breakPlate?.("head");
+    } else if (height < 0.85) m.chill = time + 1.5;
+    else if (m.type === "tank" || m.type === "boss") {
+      m.plates = (m.plates ?? 2) - 1;
+      if (m.plates >= 0) {
+        if (!heavy && !blocking && !riposte) amount *= 0.82;
+        m.breakPlate?.("arm");
+      }
+    }
+    if (profile.gore !== false) {
+      v.stain?.(m.position);
+      stats.blood = (stats.blood || 0) + 1;
+      burst(m.position, 0x830e09, 5);
+    }
+  }
   m.hp -= amount;
   if (amount > 0) m.scar?.();
   if (m.hp > 0)
@@ -1775,6 +2083,20 @@ function hurt(m, amount, push, impulse) {
   }
   const follow = m === lock;
   kills++;
+  if (stats.mastery && ++stats.mastery[v.weapon] === 8) {
+    stats.evolution[v.weapon] = true;
+    message(arm().name + " · EVRİM", 1.8);
+  }
+  for (const ally of enemies)
+    if (
+      ally !== m &&
+      ally.position.distanceTo(m.position) < 4 &&
+      ally.type !== "boss"
+    ) {
+      if (ally.type === "tank") {
+        ally.rage = time + 3;
+      } else if (ally.hp < ally.maximum * 0.7) ally.fear = time + 1.1;
+    }
   if (kills === 1) award(0);
   if (kills === 20) {
     award(2);
@@ -1838,13 +2160,23 @@ function shoot(yaw) {
     }
   }
   v.breakNear?.(p, yaw, near, true);
-  if (enemyHit) {
-    hurt(enemyHit, stats.damage * stats.shot * 1.55, 0.23);
+  if (enemyHit && v.weapon !== 6) {
+    hurt(
+      enemyHit,
+      stats.damage * stats.shot * 1.55 * arm().damage * (v.evolved ? 1.35 : 1),
+      0.23,
+    );
     rush(0.08, 580, 0.26);
   }
   const s = spark(0xffb641, 0.14);
   s.position.set(p.x, 1.53, p.z);
   Object.assign(s, { vx, vy, vz, left: near });
+  if (v.weapon === 6) {
+    s.arrow = true;
+    s.dmg = stats.damage * stats.shot * 4.1 * (v.evolved ? 1.35 : 1);
+    s.scale.set(0.035, 0.035, 0.65);
+    s.rotation.y = -yaw;
+  }
   shots.push(s);
 }
 function trigger(button) {
@@ -1888,7 +2220,7 @@ function combat(dt, attack, block, strong) {
   bash = Math.max(0, bash - dt);
   finishTime = Math.max(0, finishTime - dt);
   v.bash = Math.sin(Math.PI * Math.min(1, Math.max(0, (bash - 0.49) / 0.33)));
-  v.finish = finishTime / 0.44;
+  v.finish = profile.quiet ? 0 : finishTime / 0.44;
   if (block || !v.sword) charge = heavyQueue = 0;
   if (strong && v.sword && !block && fire <= 0 && dash <= 0 && !switchWait) {
     if (charge < 1 && charge + dt / 1.1 >= 1) pulse(134, 0.72, 0.23);
@@ -1986,15 +2318,18 @@ function combat(dt, attack, block, strong) {
               : time - lastStrike < 0.91
                 ? (chain + 1) % 3
                 : 0;
+        if (v.weapon === 2 || v.direction === 2) chain = 2;
         lastStrike = heavy || riposte ? -10 : time;
         cutHits.clear();
         duration = riposte ? 0.39 : heavy ? 0.88 : chain === 2 ? 0.72 : 0.54;
+        duration *= arm().weight;
+        power *= arm().damage * (v.evolved ? 1.35 : 1);
         swing = duration;
         fire = swing + (heavy ? 0.16 : 0.04);
       } else if (!strong) charge = heavyQueue = 0;
     } else {
       queued = 0;
-      fire = stats.delay;
+      fire = stats.delay * arm().weight;
       v.kick = 1;
       pulse(64, 0.31, 0.58);
       beep(143, 0.19, 33);
@@ -2033,12 +2368,46 @@ function combat(dt, attack, block, strong) {
       const radius = Math.atan2(m.r, d);
       if (
         cutHits.has(m) ||
-        occluded(m) ||
-        d > (chain === 2 || riposte ? 2.72 : 2.32) + m.r ||
+        occluded(m.position) ||
+        d > (chain === 2 || riposte ? 2.72 : 2.32) + m.r + arm().reach ||
         Math.abs(elevation(m) - v.pitch) >
           0.29 + Math.atan2(0.88 * m.scale.x, d)
       )
         continue;
+      if (
+        m.wind &&
+        !m.ranged &&
+        !m.disarmed &&
+        Progress.clash(
+          d,
+          bearing(m) - v.yaw,
+          Math.min(t, 0.58),
+          m.wind / m.duration,
+          chain === 1 ? -1 : 1,
+          m.take,
+          1.42 + arm().reach,
+        )
+      ) {
+        m.wind = 0;
+        m.recovery = 0.38;
+        m.stun = 0.26;
+        counter = 0.62;
+        v.recoil = 1;
+        fire += 0.14;
+        m.position.addScaledVector(
+          m.position.clone().sub(p).normalize(),
+          0.29 * arm().weight,
+        );
+        contact(m, "parry", 0.86);
+        burst(m.position, 0xffc25a, 14);
+        impact(1.18);
+        message("ÇELİK ÇARPIŞTI");
+        if (!heavy) {
+          swing = 0;
+          v.swing = 0;
+          break;
+        }
+      }
       if (chain === 2) {
         if (Math.abs(a) > 0.32 + radius || t < 0.4) continue;
       } else if (
@@ -2065,7 +2434,24 @@ function combat(dt, attack, block, strong) {
           message("SAVUŞTURULDU");
         } else message("BLOK");
         m.defend = 0;
+        m.poiseHits = (m.poiseHits || 0) + 1;
+        if (m.poiseHits >= 2) {
+          m.stun = 1.2;
+          m.poiseHits = 0;
+          counter = 1;
+          message("GARD KIRILDI");
+        } else if (m.role === "duelist") {
+          m.ready = time;
+          m.followUp = 1;
+        }
         continue;
+      }
+      if ((m.defend && heavy) || riposte) {
+        m.disarmed = true;
+        if (m.sword) m.sword.visible = false;
+        m.wind = 0;
+        m.stun = 1;
+        message("SİLAHSIZ");
       }
       m.defend = 0;
       if (!cutHits.size) {
@@ -2110,6 +2496,23 @@ function combat(dt, attack, block, strong) {
     s.position.x += d * s.vx;
     s.position.y += d * s.vy;
     s.position.z += d * s.vz;
+    if (s.arrow) {
+      s.vy -= dt * 0.19;
+      const victim = enemies.find(
+        (a) =>
+          Math.hypot(
+            a.position.x - s.position.x,
+            a.position.z - s.position.z,
+          ) <=
+            a.r + 0.23 &&
+          s.position.y > 0 &&
+          s.position.y < a.scale.x * 2.2,
+      );
+      if (victim) {
+        hurt(victim, s.dmg, 0.5);
+        s.left = 0;
+      }
+    }
     if (s.left <= 0 || s.position.y < 0) remove(shots, s);
   }
 }
@@ -2196,8 +2599,11 @@ function approach(m, d, reach, dt) {
   const q = m.position,
     swift = m.type === "swift",
     tank = m.type === "tank";
-  const ux = (p.x - q.x) / Math.max(d, 0.001),
-    uz = (p.z - q.z) / Math.max(d, 0.001);
+  const blockedPath = stats.dungeon && occluded(q);
+  const goal = blockedPath ? Progress.corridor(arena(), p, q) : p;
+  const dist = Math.max(0.001, Math.hypot(goal.x - q.x, goal.z - q.z));
+  const ux = (goal.x - q.x) / dist,
+    uz = (goal.z - q.z) / dist;
   const gap = d - reach,
     close = m.engaged;
   const radial = close
@@ -2244,6 +2650,23 @@ function approach(m, d, reach, dt) {
       x += uz * steer;
       z -= ux * steer;
     }
+  }
+  if (m.role === "warden") {
+    const ally = enemies.find(
+      (a) => a.ranged && a.position.distanceTo(q) < 5 && distance(a) < d + 2,
+    );
+    if (ally && d > 4) {
+      x += (ally.position.x + ux * 1.7 - q.x) * 0.5;
+      z += (ally.position.z + uz * 1.7 - q.z) * 0.5;
+    }
+  }
+  if (stats.style < -0.28 && !m.ranged) {
+    x += uz * m.side * 0.65;
+    z -= ux * m.side * 0.65;
+  }
+  if (blockedPath) {
+    x = ux;
+    z = uz;
   }
   const limit =
       (m.speed * (m.chill > time ? 0.52 : 1)) / Math.max(1, Math.hypot(x, z)),
@@ -2368,6 +2791,11 @@ function update(dt, [x, z, ax, az, attack, block, strong]) {
   }
   if (victory) {
     if (victory.fall >= 1.6) {
+      if (stats.story && level < 30) {
+        victory = null;
+        visit();
+        return;
+      }
       if (profile.endless) {
         victory = null;
         choose();
@@ -2429,7 +2857,8 @@ function update(dt, [x, z, ax, az, attack, block, strong]) {
       : Math.max(0.43, 1.48 - level * 0.168 - time * 0.008);
   }
   if (lock) {
-    const dir = Math.abs(ax) > 0.65 ? Math.sign(ax) : 0;
+    const dir =
+      !block && !attack && !strong && Math.abs(ax) > 0.65 ? Math.sign(ax) : 0;
     if (dir && !flick) target(dir);
     flick = dir;
   } else {
@@ -2447,7 +2876,12 @@ function update(dt, [x, z, ax, az, attack, block, strong]) {
     dz = len ? (x * s + z * c) / len : -c;
   }
   const speed =
-    dash > 0 ? 22 : stats.speed * Math.min(1, len) * (block ? 0.52 : 1);
+    dash > 0
+      ? 22
+      : stats.speed *
+        (stats.cold > time ? 0.55 : 1) *
+        Math.min(1, len) *
+        (block ? 0.52 : 1);
   const oldX = p.x,
     oldZ = p.z;
   p.x += dx * dt * speed;
@@ -2457,7 +2891,12 @@ function update(dt, [x, z, ax, az, attack, block, strong]) {
   const tracking = 1 - Math.exp(-dt * 6);
   leadX += ((p.x - oldX) / Math.max(0.001, dt) - leadX) * tracking;
   leadZ += ((p.z - oldZ) / Math.max(0.001, dt) - leadZ) * tracking;
-  swingSide = Math.abs(x) > 0.46 ? Math.sign(x) : 0;
+  swingSide =
+    Math.abs(ax) > 0.48 ? Math.sign(ax) : Math.abs(x) > 0.46 ? Math.sign(x) : 0;
+  v.direction = Math.abs(az) > 0.55 ? 2 : swingSide;
+  if (!lock && profile.assist) target(0, true);
+  stats.style =
+    (stats.style || 0) * 0.99 + (block ? 0.01 : !v.sword ? -0.01 : 0);
   v.drive += (Math.min(1, len) - v.drive) * (1 - Math.exp(-dt * 9));
   v.fatigue = 1 - stamina / 100;
   const oldStride = v.stride || 0;
@@ -2479,6 +2918,16 @@ function update(dt, [x, z, ax, az, attack, block, strong]) {
       -dt * 9,
       Math.min(dt * 9, wrap(bearing(lock) - v.yaw) * smooth),
     );
+    const lead = Math.min(
+      0.18,
+      Math.max(
+        -0.18,
+        (((lock.vx || 0) * Math.cos(v.yaw) + (lock.vz || 0) * Math.sin(v.yaw)) *
+          0.07) /
+          Math.max(1, distance(lock)),
+      ),
+    );
+    v.yaw += lead * smooth;
     v.pitch += (elevation(lock) - v.pitch) * smooth;
   }
   spatial?.listen(p, v);
@@ -2516,6 +2965,29 @@ function update(dt, [x, z, ax, az, attack, block, strong]) {
       m.defend = 0.72;
       m.cool = 2.5;
     }
+    if (boss && time >= (m.special ?? 4)) {
+      bossMove(m);
+      m.special = time + 7;
+    }
+    if (m.rush > 0) {
+      if (d < 1.7 && immune <= 0 && !blocking) {
+        stats.hp -= 12 * stats.armor;
+        immune = 0.6;
+        if (stats.hp <= 0) return panel("lose");
+      }
+      m.rush -= dt;
+      q.x -= Math.sin(m.heading) * dt * 10;
+      q.z += Math.cos(m.heading) * dt * 10;
+      v.breakNear?.(q, m.heading + Math.PI, 1.8);
+    }
+    if (m.rage > time && !m.angry) {
+      m.speed *= 1.38;
+      m.angry = true;
+    }
+    if (m.angry && time >= m.rage) {
+      m.speed /= 1.38;
+      m.angry = false;
+    }
     if (boss) {
       const phase =
         m.hp < m.maximum * 0.33 ? 3 : m.hp < m.maximum * 0.67 ? 2 : 1;
@@ -2531,7 +3003,11 @@ function update(dt, [x, z, ax, az, attack, block, strong]) {
       }
     }
     let walking = 0;
-    if (m.ranged && !m.stun) {
+    if (m.fear > time && !m.wind) {
+      m.translateZ(-dt * m.speed);
+      walking = 1;
+      m.stride -= dt;
+    } else if (m.ranged && !m.stun) {
       if (d > 11 || occluded(q)) walking = approach(m, d, reach, dt);
       else if (d < 4) {
         m.translateZ(-dt * m.speed * 0.7);
@@ -2566,6 +3042,12 @@ function update(dt, [x, z, ax, az, attack, block, strong]) {
                 : 0.51;
         if (boss) m.duration /= 1 + (m.phase - 1) * 0.17;
         if (m.followUp) m.duration *= 0.82;
+        if (stats.style > 0.36 && m.role === "duelist" && !m.followUp) {
+          m.feint = true;
+          m.duration *= 1.2;
+        }
+        if (stats.style < -0.3) m.duration *= 0.85;
+        if (m.role === "giant") v.breakNear?.(q, Math.PI - m.rotation.y, 2.3);
         m.take = (m.take + 1) % 3;
         m.wind = m.duration;
         m.aim = bearing(m);
@@ -2634,6 +3116,13 @@ function update(dt, [x, z, ax, az, attack, block, strong]) {
     if (m.ranged) continue;
     if (m.wind > 0) {
       m.wind = Math.max(0, m.wind - dt);
+      if (m.feint && m.wind < m.duration * 0.35) {
+        m.feint = false;
+        m.wind = 0;
+        m.ready = time + 0.14;
+        m.followUp = 1;
+        continue;
+      }
       if (m.wind > 0) continue;
       nextOpening = time + (boss ? 0.38 : 0.27);
       m.recovery = boss ? 0.84 : 0.52;
@@ -2657,7 +3146,8 @@ function update(dt, [x, z, ax, az, attack, block, strong]) {
         continue;
       }
       if (blocking && Math.abs(wrap(bearing(m) - v.yaw)) < 1.27) {
-        const perfect = parry > 0;
+        const aligned = v.direction !== 0 && v.direction === [1, -1, 2][m.take];
+        const perfect = parry > 0 || aligned;
         triggerPerk(perfect ? "parry" : "block");
         v.recoil = 1;
         impact(perfect ? 1.35 : 0.7);
@@ -2690,7 +3180,9 @@ function update(dt, [x, z, ax, az, attack, block, strong]) {
         if (state !== "run" || victory) return;
       } else {
         stats.hp -=
-          stats.armor * (m.type === "boss" ? 26 : m.role === "giant" ? 22 : 13);
+          stats.armor *
+          (m.disarmed ? 0.42 : 1) *
+          (m.type === "boss" ? 26 : m.role === "giant" ? 22 : 13);
         v.scars++;
         triggerPerk("wound");
         immune = 0.74;
@@ -2698,6 +3190,11 @@ function update(dt, [x, z, ax, az, attack, block, strong]) {
         shake = 0.14;
         flash = 0.32;
         damageAngle = bearing(m);
+        pulse(
+          170,
+          Math.sin(damageAngle - v.yaw) < 0 ? 0.86 : 0.12,
+          Math.sin(damageAngle - v.yaw) >= 0 ? 0.86 : 0.12,
+        );
         warning = 0.85;
         contact(m, "hit", 0.85, 0.68);
         if (stats.hp <= 0) return panel("lose");
@@ -2748,7 +3245,7 @@ function update(dt, [x, z, ax, az, attack, block, strong]) {
         mage: "Büyücü",
         giant: "Dev",
         warden: "Ağır şövalye",
-        boss: "Kül lordu",
+        boss: Progress.chapters[storyId()][0],
       }[lock.role] +
       " · " +
       Math.ceil(distance(lock)) +
@@ -2782,7 +3279,8 @@ function update(dt, [x, z, ax, az, attack, block, strong]) {
                   : "";
   $("energy").style.width = guard + "%";
   $("loadout").textContent =
-    (v.sword ? "KILIÇ" : "KOR TABANCASI") +
+    arm().name.toLocaleUpperCase("tr") +
+    (v.evolved ? " ✦" : "") +
     "   /   " +
     (broken ? "KALKAN KIRILDI" : blocking ? "BLOK" : "KALKAN") +
     " " +
@@ -2811,20 +3309,243 @@ function update(dt, [x, z, ax, az, attack, block, strong]) {
   $("wave").textContent =
     "DALGA " +
     level +
-    (profile.endless ? " ∞ · " : "/5 · ") +
+    (profile.endless ? " ∞ · " : stats.story ? "/30 · " : "/5 · ") +
     (bossWave()
-      ? "EVRE " + enemies[0].phase + " ♥ " + Math.ceil(enemies[0].hp)
+      ? Progress.chapters[storyId()][0] +
+        " · EVRE " +
+        enemies[0].phase +
+        " ♥ " +
+        Math.ceil(enemies[0].hp)
       : time < 24
         ? Math.ceil(24 - time) + " sn"
         : "Kalan " + enemies.length);
   $("score").textContent = "✦  " + kills + " · " + stats.coins + " ◈";
 }
+const net = window.coop;
+let buddy = null,
+  guestMode = false,
+  packetAt = 0,
+  allyFire = 0,
+  remoteActors = new Map(),
+  netMap;
+function dropBuddy() {
+  if (!buddy) return;
+  scene.remove(buddy);
+  buddy.dispose?.();
+  buddy = null;
+}
+function companion() {
+  if (!buddy) {
+    buddy = actor("imp");
+    buddy.role = "imp";
+    buddy.outfit?.();
+    buddy.position.set(2, 0, 0);
+    buddy.type = "imp";
+    buddy.wind = buddy.recovery = buddy.stun = buddy.stride = 0;
+    buddy.take = 0;
+    buddy.gait = 0;
+    buddy.mirrorSkin?.material.color.set(0x45bac3);
+  }
+  return buddy;
+}
+if (net) {
+  net.enter = () => {
+    clear();
+    level = 1;
+    stats = Progress.startStats(profile);
+    guestMode = true;
+    screen("run");
+    resetView();
+    v.sword = false;
+    v.weapon = 1;
+    $("brief").textContent = "Ev sahibi bekleniyor · Esc";
+  };
+  net.exit = () => {
+    guestMode = false;
+    $("radar").hidden = false;
+    dropBuddy();
+    remoteActors.clear();
+    menu();
+  };
+}
+function team(dt) {
+  if (!net?.ready) {
+    dropBuddy();
+    return;
+  }
+  const m = companion(),
+    q = m.position;
+  m.visible = state === "run";
+  if (m.visible && !victory) {
+    if (m.wave !== v.wave) {
+      q.set(2, 0, 0);
+      m.wave = v.wave;
+    }
+    const [x, z, yaw, attack] =
+      performance.now() - net.at < 320 && net.input ? net.input : [0, 0, 0, 0];
+    q.x += dt * 5 * Math.sign(x) * Math.min(1, Math.abs(x));
+    q.z += dt * 5 * Math.sign(z) * Math.min(1, Math.abs(z));
+    Progress.resolveCover(arena().cover, q, 0.5);
+    if (q.length() > 16) q.setLength(16);
+    m.rotation.y = Math.PI - yaw;
+    m.gait = Math.min(1, Math.hypot(x, z));
+    m.stride += dt * m.gait * 2;
+    pose(m, clock, dt);
+    allyFire -= dt;
+    if (attack && allyFire <= 0 && !victory) {
+      allyFire = 0.32;
+      const dx = Math.sin(yaw),
+        dz = -Math.cos(yaw);
+      let near = Progress.rayCover(arena().cover, q, dx, dz, 30),
+        victim;
+      for (const a of enemies) {
+        const rx = a.position.x - q.x,
+          rz = a.position.z - q.z,
+          along = rx * dx + rz * dz;
+        if (
+          along > 0 &&
+          along < near &&
+          Math.abs(rx * dz - rz * dx) < a.r + 0.26
+        ) {
+          victim = a;
+          near = along;
+        }
+      }
+      if (victim) hurt(victim, stats.damage * 1.8, 0.24);
+      burst(q, 0xffb842, 2);
+    }
+  }
+  if (performance.now() < packetAt) return;
+  packetAt = performance.now() + 50;
+  net.send({
+    frame: {
+      playing: m.visible,
+      id: stats?.map ?? profile.arena,
+      seed: stats?.seed,
+      dungeon: stats?.dungeon,
+      player: [p.x, p.z, v.yaw],
+      buddy: [q.x, q.z],
+      health: stats?.hp,
+      level,
+      kills,
+      foes: enemies.map((a) => [
+        a.id,
+        a.role,
+        a.position.x,
+        a.position.z,
+        a.rotation.y,
+        a.stride,
+        a.wind,
+        a.duration,
+        a.take,
+      ]),
+    },
+  });
+}
+function guestFrame(dt, input) {
+  const f = net.frame;
+  if (!f?.playing) {
+    $("brief").textContent = "Ev sahibi bekleniyor · Esc";
+    return;
+  }
+  const [x = 0, z = 0, ax = 0, az = 0, attack] = input;
+  clock += dt;
+  v.yaw += ax * dt * 3;
+  v.pitch = Math.max(-1, Math.min(1, v.pitch - az * dt * 2));
+  const y = v.yaw,
+    c = Math.cos(y),
+    s = Math.sin(y);
+  if (performance.now() >= packetAt) {
+    packetAt = performance.now() + 42;
+    net.send({ input: [x * c - z * s, x * s + z * c, y, +!!attack] });
+  }
+  if (!netMap || netMap.id !== f.id || netMap.seed !== f.seed)
+    netMap = {
+      ...Progress.layout(f.id, f.seed, f.dungeon),
+      id: f.id,
+      seed: f.seed,
+    };
+  v.arena = netMap;
+  v.prefs = prefs;
+  v.elapsed = dt;
+  v.kick = attack ? 0.52 : 0;
+  p.set(f.buddy[0], 0, f.buddy[1]);
+  const m = companion();
+  m.position.set(f.player[0], 0, f.player[1]);
+  m.rotation.y = Math.PI - f.player[2];
+  pose(m, clock, dt);
+  const seen = new Set();
+  for (const [
+    id,
+    role,
+    x,
+    z,
+    rotation,
+    stride,
+    wind,
+    duration,
+    take,
+  ] of f.foes) {
+    if (
+      ![
+        "imp",
+        "tank",
+        "swift",
+        "boss",
+        "mage",
+        "archer",
+        "giant",
+        "warden",
+        "duelist",
+      ].includes(role)
+    )
+      continue;
+    seen.add(id);
+    if (!remoteActors.has(id)) remoteActors.set(id, enemy(role, x, z));
+    const a = remoteActors.get(id);
+    a.position.set(x, 0, z);
+    a.rotation.y = rotation;
+    Object.assign(a, { stride, wind, duration, take, gait: 0.6 });
+    pose(a, clock, dt);
+  }
+  for (const [id, a] of remoteActors)
+    if (!seen.has(id)) {
+      remove(enemies, a);
+      remoteActors.delete(id);
+    }
+  $("life").textContent = "♥ " + Math.ceil(f.health);
+  $("wave").textContent = "DALGA " + f.level;
+  $("brief").textContent = "2P · J / RT · Esc";
+  $("score").textContent = "✦ " + f.kills;
+  $("guide").hidden = $("radar").hidden = true;
+  draw(clock, false, p.x, p.z, 0, v);
+}
+
+async function useGPU() {
+  if (!window.korGPU) return;
+  if ((await window.korGPU(profile.gpu)) === false) {
+    profile.gpu = false;
+    save();
+    if (state === "lodge") {
+      lodge(selection);
+      $("detail").textContent = "WebGPU kullanılamıyor · WebGL etkin";
+    }
+  }
+}
 menu();
+if (profile.gpu) useGPU();
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  const input = controls();
+  const input = $("net").open ? [] : controls();
+  if (guestMode) {
+    guestFrame(dt, input);
+    window.presentGPU?.(canvas);
+    requestAnimationFrame(frame);
+    return;
+  }
+  team(dt);
   if (state === "photo") photoMove(dt);
   const cycle = clock % 68;
   v.timeOfDay = stats?.seconds || 0;
@@ -2860,6 +3581,20 @@ function frame(now) {
   v.elapsed = Math.max(0.001, (now - (v.previous || now - 16)) / 1000);
   v.previous = now;
   if (state === "run" && input.length >= 6) update(dt, input);
+  if (state === "run") {
+    const foe = enemies.find(
+      (m) => m.wind > 0 && !m.ranged && distance(m) < 3.7,
+    );
+    $("stance").textContent =
+      (foe ? ["→", "←", "↑"][foe.take] + "  " : "") +
+      (v.direction === 2
+        ? "↑"
+        : v.direction === 1
+          ? "→"
+          : v.direction === -1
+            ? "←"
+            : "");
+  }
   if (state === "home" || state === "run") {
     clock += dt;
     hero.body.position.y = 0.977 + Math.sin(clock * 2) * 0.008;
@@ -2888,7 +3623,29 @@ function frame(now) {
       playReaction(m);
     }
   }
-  draw(clock, hero.visible, p.x, p.z, shake, v);
+  equipmentTick();
+  if (calibration > 0) {
+    calibration -= v.elapsed;
+    framesSeen++;
+    if (calibration <= 0) {
+      prefs.quality =
+        framesSeen > 280 ? 3 : framesSeen > 210 ? 2 : framesSeen > 125 ? 1 : 0;
+      persist();
+      $("homeCopy").textContent =
+        "Grafik testi · " +
+        Math.round(framesSeen / 5) +
+        " FPS · " +
+        ["Düşük", "Orta", "Yüksek", "Ultra"][prefs.quality];
+    }
+  }
+  draw(clock, hero.visible, p.x, p.z, profile.quiet ? 0 : shake, v);
+  try {
+    window.presentGPU?.(canvas);
+  } catch {
+    profile.gpu = false;
+    save();
+    window.korGPU?.(false);
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

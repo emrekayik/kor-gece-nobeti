@@ -828,7 +828,133 @@
         animation-duration: 0.7s;
       }
     }
+
+    #lodge {
+      width: min(84vw, 610px);
+      overflow: auto;
+      max-height: 50vh;
+      scrollbar-color: #b38d52 transparent;
+    }
+    #lodge button {
+      font-size: clamp(16px, 2.5vh, 24px);
+      white-space: pre-wrap;
+      flex-shrink: 0;
+      border-bottom: 1px solid #94734150;
+    }
+    #wheel {
+      position: fixed;
+      inset: 0;
+      margin: auto;
+      width: min(88vw, 80vh);
+      aspect-ratio: 1;
+      height: min(88vw, 80vh);
+      background: radial-gradient(
+        circle,
+        #120e0ae8 18%,
+        #07080adc 19%,
+        #151516eb 61%,
+        transparent 62%
+      );
+      border-radius: 50%;
+      box-shadow: 0 0 0 100vw #02060a99;
+    }
+    #wheel button {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      white-space: nowrap;
+      font-size: clamp(14px, 2.4vh, 27px);
+      padding: 0.6em;
+    }
+    #wheel button:before,
+    #wheel button:after {
+      display: none;
+    }
+    #wheel:before {
+      content: "K O R";
+      position: absolute;
+      inset: 46% 0;
+      text-align: center;
+      font: 3vh Georgia;
+      color: #d8b980;
+    }
+    #stance {
+      position: absolute;
+      top: 54%;
+      width: 100%;
+      text-align: center;
+      color: #ffe3a2;
+      font: bold 24px Arial;
+      text-shadow: 0 1px 4px black;
+    }
+    .contrast #hud {
+      filter: contrast(1.35);
+      font-size: 120%;
+    }
+    .contrast #hud span,
+    .contrast #guide {
+      background: black;
+      color: white;
+    }
+    #home #brand {
+      margin-bottom: 2vh;
+    }
+    #home nav button {
+      padding-block: 0.34em;
+    }
+    #homeCopy {
+      margin-top: 1vh;
+    }
+    #net {
+      background: #131615;
+      color: #efd8ad;
+      max-width: min(85vw, 590px);
+      border: 1px solid #947341;
+      font: 16px/1.55 Arial;
+    }
+    #net button,
+    #net input {
+      font: 16px Arial;
+      margin: 4px;
+      padding: 9px;
+      border: 1px solid #947341;
+      display: inline-block;
+    }
+    #net button:hover,
+    #net button:focus {
+      background: #795330;
+    }
+    #net::backdrop {
+      background: #060708da;
+    }
+    #net output {
+      display: block;
+      white-space: pre-line;
+    }
   </style>
+  <input id="modFile" type="file" accept=".json" hidden />
+  <div id="wheel" hidden></div>
+  <dialog id="net">
+    <h2>Nöbet ağı</h2>
+    <div>Birlikte oynamak için oda aç ve kodu arkadaşına ver.</div>
+    <button id="hostRoom">Oda aç</button
+    ><input id="roomKey" placeholder="Oda kodu" maxlength="12" /><button
+      id="joinRoom"
+    >
+      Katıl
+    </button>
+    <hr />
+    <div>Kayıt anahtarı sana özeldir. Diğer cihazda aynı anahtarı kullan.</div>
+    <input
+      type="password"
+      id="saveKey"
+      placeholder="En az 16 karakter"
+    /><button id="upload">Yükle</button
+    ><button id="download">Kaydı getir</button>
+    <hr />
+    <button id="board">Haftalık sıralama</button
+    ><button id="leave">Bağlantıyı kes</button
+    ><button id="closeNet">Geri</button><output id="netStatus"></output>
+  </dialog>
   <div id="photoHelp" hidden></div>
   <section id="home">
     <div id="brand">
@@ -841,13 +967,15 @@
       <button id="play">Oyuna başla</button>
       <button id="camp">Sefer ve gelişim</button
       ><button id="help">Kontroller</button>
-      <button id="settings">Ayarlar</button>
+      <button id="openLodge">Nöbet evi</button
+      ><button id="settings">Ayarlar</button>
     </nav>
     <div id="homeCopy" aria-live="polite"></div>
   </section>
   <div id="hint"></div>
   <div id="pad"></div>
   <section id="hud" hidden>
+    <div id="stance"></div>
     <div id="brief"></div>
     <canvas id="radar" width="180" height="180"></canvas>
     <div id="target"></div>
@@ -869,6 +997,7 @@
     <small id="label"></small>
     <h2 id="title"></h2>
     <p id="detail"></p>
+    <nav id="lodge" hidden></nav>
     <div id="choices"></div>
     <nav id="actions">
       <button id="next"></button><button id="pauseHelp">Kontroller</button

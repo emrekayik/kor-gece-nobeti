@@ -300,3 +300,5 @@ export function randomStream(seed) {
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
 export { layout } from "./arenas.js";
+export { weapons, chapters, clash, modRules } from "./arsenal.js";
+export { corridor } from "./arenas.js";

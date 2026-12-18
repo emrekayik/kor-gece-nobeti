@@ -1,3 +1,4 @@
+import { forge, effects } from "./smith.js";
 import { terrain, traces, elevationAt } from "./terrain.js";
 import { setTerrain } from "./ragdoll.js";
 import { scenery } from "./scenery.js";
@@ -411,6 +412,10 @@ for (const gear of [sword, pistol, buckler]) {
   finishMetal(gear.material, rainNow, () => scars);
 }
 
+const wield = forge(blade, gun, guard, sword, pistol, buckler, (mat) =>
+  finishMetal(mat, rainNow, () => scars),
+);
+const atmosphereFx = effects(scene, fires, glowMap);
 const flare = group(gun);
 flare.position.set(0, 0.09, -0.55);
 glow(flare, 0xff9a28, 0, 0, 0, 0.8);
@@ -502,6 +507,7 @@ export function draw(t, home, x, z, shake, v) {
       ? 0
       : 0.5 - 0.5 * Math.cos(((v.timeOfDay || 0) * Math.PI) / 65);
   sky.children[0].material.uniforms.day.value = daylight;
+  sky.children[0].material.uniforms.cloudTime.value = t;
   sky.children[1].visible = daylight < 0.35;
   castle.visible = id === 0;
   trees.visible = id === 0 || id === 1 || id === 4;
@@ -511,7 +517,9 @@ export function draw(t, home, x, z, shake, v) {
   sun.color.set(region.sun).lerp(dayLight, daylight);
   handMoon.color.copy(sun.color);
   person(home || !!v.photo, x, z, v, t);
-  scars = Math.min(1, (v.scars || 0) * 0.1);
+  scars = Math.min(1, (v.scars || 0) * 0.1 + (v.blood || 0) * 0.045);
+  atmosphereFx(v, t);
+  scene.fog.density = region.density;
   if (
     renderer.domElement.clientWidth !== innerWidth ||
     renderer.domElement.clientHeight !== innerHeight
@@ -577,7 +585,7 @@ export function draw(t, home, x, z, shake, v) {
     return;
   }
   scene.fog.density = region.density + 0.012 * rainNow.value;
-  eyes.fov = v.photo?.fov ?? 74;
+  eyes.fov = v.photo?.fov ?? 74 - 13 * (v.finish || 0);
   eyes.aspect = view.aspect = aspect;
   eyes.updateProjectionMatrix();
   view.updateProjectionMatrix();
@@ -601,7 +609,7 @@ export function draw(t, home, x, z, shake, v) {
 
   reflection.render(eyes, ground.position.y, q);
   if (q === 0) renderer.render(scene, eyes);
-  else finish(scene, eyes, q, !!v.photo);
+  else finish(scene, eyes, q, !!v.photo, v.cinema);
   if (v.photo) return;
   const w = Math.min(1, aspect / 1.55),
     s = v.swing,
@@ -622,8 +630,10 @@ export function draw(t, home, x, z, shake, v) {
   blade.visible = v.sword || s > 0;
   gun.visible = !blade.visible;
   swingPose(blade, v, w, t);
+  wield(v);
   blade.position.y += 0.12 * (v.charge || 0) - 0.06 * (v.fatigue || 0);
   blade.rotation.x -= 0.65 * (v.charge || 0);
+  blade.rotation.z += v.recoil * 0.23;
   blade.position.z -= 0.18 * (v.finish || 0);
   blade.rotation.z -= 0.64 * (v.finish || 0);
   rightHand.aimCuff();

@@ -179,6 +179,21 @@ press(0,false);assert.equal(press(0,true)[4],1);press(0,false)
 mockPad.axes[3]=1;assert.equal(controls()[3],-1)
 connected=false;controls();assert.equal(state,"pause")
 console.log("Radial sticks, axis changes, rebind cancellation, held buttons, inversion and disconnect passed")
+profile.curse=false;profile.endless=false;profile.branch=0
+start(false,"story")
+for(let i=0;i<6;i++){
+ level=i*5+4;wave();assert.equal(arena().id,i)
+ const leader=enemies[0];assert.equal(leader.type,"boss");bossMove(leader);hurt(leader,9999,1);step(110)
+ if(i<5){assert.equal(state,"visit");$("lodge").children[2].click();assert.equal(level,(i+1)*5+1);assert.equal(stats.hp,stats.max)}
+ else assert.equal(state,"win")
+}
+start(false,"dungeon");assert.ok(arena().cover.length>12)
+const oldMap=arena();menu();$("resumeWave").click();assert.deepEqual(arena(),oldMap)
+for(let i=0;i<7;i++){wheel();highlight(i);confirm();assert.equal(v.weapon,i);assert.equal(state,"run")}
+selectWeapon(3);for(let i=0;i<8;i++)hurt(enemy("imp",1,-3),90,1);assert.ok(stats.evolution[3])
+assert.ok(Progress.clash(2,0,.425,.15,1,2,1.45));assert.ok(!Progress.clash(6,0,.425,.15,1,2,1.45))
+assert.throws(()=>Progress.modRules({speed:20}))
+console.log("Story chapters, boss powers, camp, dungeon resume, weapons, evolution and blade contact passed")
 console.log("Charge, direction, bash, defense, ranged attacks, boss phases, shop, save and 104 upgrades passed")
 
 `,

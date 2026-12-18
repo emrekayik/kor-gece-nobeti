@@ -78,7 +78,7 @@ void main(){
 }`;
 const composite = `
 varying vec2 coord;
-uniform sampler2D colorMap,lightingMap,glowMap;
+uniform sampler2D colorMap,lightingMap,glowMap;uniform float grade;
 uniform vec2 pixel;
 void main(){
  vec3 base=texture2D(colorMap,coord).rgb;
@@ -88,6 +88,8 @@ void main(){
  s*=.125;
  vec3 bloom=texture2D(glowMap,coord).rgb;
  gl_FragColor=vec4(base*s.x+vec3(.38,.61,.98)*s.y*.31+bloom*.235,1.);
+ vec3 warm=vec3(1.12,1.015,.91),cold=vec3(.82,.99,1.1);
+ gl_FragColor.rgb*=mix(vec3(1.),mix(cold,warm,smoothstep(.035,.52,dot(gl_FragColor.rgb,vec3(.21,.72,.07)))),grade);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`;
@@ -140,6 +142,7 @@ export function postEffects(renderer, sun) {
   );
   const soft = pass(blur, { axis: down, source: horizontal.texture });
   const mix = pass(composite, {
+    grade: 1,
     pixel,
     colorMap: frame.texture,
     lightingMap: light.texture,
@@ -168,7 +171,8 @@ export function postEffects(renderer, sun) {
     quad.material = material;
     quad.render(renderer);
   }
-  return (scene, camera, quality = 1, photo = false) => {
+  return (scene, camera, quality = 1, photo = false, cinema = true) => {
+    mix.uniforms.grade.value = Number(cinema);
     renderer.getDrawingBufferSize(size);
     const w = Math.max(1, size.x),
       h = Math.max(1, size.y);

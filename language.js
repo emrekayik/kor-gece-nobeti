@@ -1,6 +1,41 @@
 // Keep item IDs and saved values independent of the display language.
 const words = new Map();
 for (const row of `Gece Nöbeti|Night Watch
+Nöbet evi|Watch house
+Silah çarkı|Weapon wheel
+Mızrak|Spear
+Balta|Axe
+Çekiç|Hammer
+Yay|Bow
+Hikâyeli sefer|Story campaign
+Zindan|Dungeon
+Altı bölge|Six regions
+Her bölgede beş dalga|Five waves in each region
+Düşük kamera hareketi|Reduced camera motion
+Yüksek kontrast|High contrast
+Kan izleri|Blood marks
+Otomatik hedef|Auto lock
+Sinematik renkler|Cinema grade
+Türkçe anlatım|Turkish narration
+Grafik testi|Benchmark
+Nişan|Crest
+Zırh|Armor
+Bakır|Copper
+Çelik|Steel
+Safir|Sapphire
+Yosun|Moss
+Yol ayrımı|Crossroads
+Demirci|Smith
+Tüccar|Trader
+Dinlen|Rest
+Tam can|Full health
+İki oyuncu|Two players
+Kayıt|Save
+Sıralama|Leaderboard
+GARD KIRILDI|GUARD BROKEN
+SİLAHSIZ|DISARMED
+ÇELİK ÇARPIŞTI|BLADES CLASHED
+EVRİM|EVOLUTION
 Dikey ekseni ters çevir|Invert vertical axis
 Yeni sefer|New run
 Oyuna başla|Start game

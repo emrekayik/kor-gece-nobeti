@@ -100,7 +100,7 @@ export function rayCover(cover, p, vx, vz, limit) {
   }
   return limit;
 }
-export function layout(id, seed) {
+export function layout(id, seed, dungeon = false) {
   const base = arenas[id] || arenas[0];
   if (!seed) return base;
   const cover = [];
@@ -126,5 +126,62 @@ export function layout(id, seed) {
     )
       cover.push(c);
   }
-  return { ...base, cover, id, seed };
+  if (dungeon) {
+    // Short corridor walls with alternating doorways. Keep the central path clear.
+    cover.length = 0;
+    for (const x of [-8, -4, 4, 8]) {
+      const gap = Math.floor(random() * 4) * 3 - 5;
+      for (let z = -9; z <= 9; z += 2) {
+        if (
+          Math.abs(z - gap) < 2.3 ||
+          Math.hypot(x + 4, z + 10) < 3 ||
+          Math.hypot(x - 6, z + 11) < 3
+        )
+          continue;
+        cover.push({ x, z, r: 1 });
+      }
+    }
+  }
+  return { ...base, cover, id, seed, dungeon };
+}
+
+// Shared flood field. Rebuild only when the target changes grid cells.
+const fields = new WeakMap();
+export function corridor(region, target, q) {
+  const cell = (n) => Math.max(0, Math.min(36, Math.round(n) + 18));
+  const index = (p) => cell(p.x) + 37 * cell(p.z);
+  const end = index(target);
+  let field = fields.get(region);
+  if (field?.end !== end) {
+    const distance = new Int16Array(37 * 37).fill(9999);
+    const free = new Uint8Array(37 * 37);
+    for (let i = 0; i < free.length; i++) {
+      const x = (i % 37) - 18,
+        z = Math.floor(i / 37) - 18;
+      free[i] =
+        Math.hypot(x, z) < 17.3 &&
+        !region.cover.some(
+          (c) => (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + 0.6) ** 2,
+        );
+    }
+    const queue = [end];
+    distance[end] = 0;
+    for (let i = 0; i < queue.length; i++) {
+      const n = queue[i];
+      for (const step of [-1, 1, -37, 37])
+        if (free[n + step] && distance[n + step] > distance[n] + 1) {
+          distance[n + step] = distance[n] + 1;
+          queue.push(n + step);
+        }
+    }
+    field = { end, distance };
+    fields.set(region, field);
+  }
+  let best = index(q);
+  for (const step of [1, -1, 37, -37, 36, -36, 38, -38]) {
+    const next = index(q) + step;
+    if (field.distance[next] < field.distance[best]) best = next;
+  }
+  if (best === index(q)) return target;
+  return { x: (best % 37) - 18, z: Math.floor(best / 37) - 18 };
 }

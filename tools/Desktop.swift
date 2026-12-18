@@ -1,10 +1,30 @@
+import GameController
 import AppKit
 import WebKit
 
-final class Game: NSObject, NSApplicationDelegate {
+final class Game: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
+    func resistance(_ mode: Int) {
+        for controller in GCController.controllers() {
+            guard let pad = controller.extendedGamepad as? GCDualSenseGamepad else { continue }
+            if mode == 0 {
+                pad.leftTrigger.setModeOff()
+                pad.rightTrigger.setModeOff()
+            } else {
+                pad.leftTrigger.setModeSlopeFeedback(startPosition: 0.22, endPosition: 0.9, startStrength: 0.08, endStrength: 0.28)
+                pad.rightTrigger.setModeSlopeFeedback(startPosition: 0.25, endPosition: 0.9, startStrength: 0.1, endStrength: mode == 5 ? 0.6 : mode == 2 ? 0.15 : 0.35)
+            }
+        }
+    }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if let mode = message.body as? Int, message.frameInfo.isMainFrame { resistance(mode) }
+    }
+    func applicationWillTerminate(_ notification: Notification) { resistance(0) }
+    func applicationDidResignActive(_ notification: Notification) { resistance(0) }
+
     var window: NSWindow!
     func applicationDidFinishLaunching(_ notification: Notification) {
         let config = WKWebViewConfiguration()
+        config.userContentController.add(self, name:"resistance")
         config.mediaTypesRequiringUserActionForPlayback = []
         let browser = WKWebView(frame: .zero, configuration: config)
         let size = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1280, height: 800)

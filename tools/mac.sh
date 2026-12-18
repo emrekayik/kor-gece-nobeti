@@ -11,8 +11,8 @@ cat > "$dir/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>com.kor.gecenobeti</string>
 <key>CFBundleName</key><string>KOR</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.24.0</string>
-<key>CFBundleVersion</key><string>24</string>
+<key>CFBundleShortVersionString</key><string>0.31.0</string>
+<key>CFBundleVersion</key><string>31</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST

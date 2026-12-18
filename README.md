@@ -26,6 +26,49 @@ Altın renkli satır seçimi gösterir. Birer satır geçmek için yön tuşuna 
 
 Oyun birinci şahıs kamerasıyla başlar. Fareyi etkinleştirmek için oyun alanına tıkla. Saldırı tuşunu basılı tutarak art arda saldırabilirsin. Kılıç öndeki birden fazla düşmana vurur. Kor tabancası nişangâhı takip eder. Kilitliyken kamera hedefe döner. Hedef düştüğünde yakında veya görüş yönünde başka bir düşman varsa kilit ona geçer. Radarın üstü baktığın yönü gösterir.
 
+## v0.31 · Nöbet evi
+
+Ana menüde **Nöbet evi** ile hikâyeli sefere veya zindana gir. Normal ve sonsuz oyun **Sefer ve gelişim** üzerinden seçilir. Her yeni oyun, önceki dalga kaydının üzerine yazar.
+
+- Hikâyeli sefer altı bölgede 30 dalga sürer. Her beşinci dalgada farklı bir liderle dövüşürsün. Koçbaşı, takviye çağırma, muhafız çağırma, alev halkası, yavaşlatma ve yaylım ateşi saldırılarına dikkat et. Bölümler arasında demirci, tüccar veya dinlenme seçeneklerinden birini kullan. Hikâye kısa görev metinleriyle ilerler. İsteğe bağlı Türkçe anlatım cihazın konuşma motorunu kullanır.
+- Zindanda sütun sıraları ve geçitler her dalgada yeniden üretilir. Aynı kayda dönersen aynı düzeni görürsün.
+- Zırh rengi ve nişan seçimi seferden önce yapılır. Kartal hız, Kurt hasar, Ayı can verir. Çelik, Bakır, Safir ve Yosun renkleri kalkanı ve birinci şahıs zırhını etkiler.
+- **Mod** ile örnek dosya `mods/duello.json` yüklenebilir. JSON içindeki damage, speed ve enemyHealth değerleri 0,4 ile 2,5 arasında çarpanlardır. Modlar kod çalıştırmaz. Modlu skorlar haftalık listeye girmez.
+
+### Silah çarkı
+
+Tab veya oyun kolunda Back / Share ile aç. Sağ çubuk, yön tuşları veya fareyle seç. A / × veya Enter ile kuşan. Esc veya B / ○ ile iptal et. Back / Share başka bir eyleme atanmışsa bu kısayol devre dışıdır.
+
+![Silah çarkı](docs/wheel.png)
+
+Kılıç ve tabancaya ek olarak mızrak, balta, çekiç, çift kılıç ve yay var. Her silah sekiz düşman yendiğinde o sefer için evrim geçirir. Silah çarkında yıldız görürsün. Ağırlık savurma süresini ve darbeyi etkiler. Mızrağın menzili uzundur. Yayın oku uçuş sırasında düşer. Komboları önceki eşya ve element yetenekleriyle birleştirebilirsin.
+
+- Sağ çubuğa yatay yön vererek veya yan adım atarak savuruş yönünü seç. Dikey hareket üstten saldırı yapar. Saldırı anında ekrandaki oku kalkanla eşleştirerek savuştur. Kilitliyken savunma veya saldırı basılı olmadığında sağ çubuk hedef değiştirir.
+- Silah teması izdüşümde iki hareketli çizgi parçasının mesafesinden hesaplanır. Zamanında kesişen darbeler seken silah ve kıvılcım üretir. İki başarılı gard darbesi savunmayı kırar. Ağır vuruşla gardı geçmek veya karşı saldırı yapmak silahsızlandırır. Baş, göğüs ve bacak bölgeleri nişan yüksekliğinden tahmin edilir.
+- Düşmanlar yakınlarındaki kayıplara tepki verir. Ağır şövalyeler menzilli müttefiklerini korumaya çalışır. Sürekli blok düellocunun sahte saldırı yapmasına yol açabilir.
+- Kamera hareketini azaltma, yüksek kontrast, otomatik hedef, kan izleri ve sinematik renkler Nöbet evi içindedir. Grafik testi beş saniye boyunca menüde ölçtüğü kare hızına göre profil seçer. WebGPU seçeneği, destek varsa WebGL sahnesine renk ve keskinlik geçişi uygular. Grafik sürücüsü ve Vulkan seçimi uygulamanın kontrolünde değildir. HDR ara tamponlar ton eşlemesiyle ekrana aktarılır.
+- Desteklenen DualSense cihazlarında macOS uygulaması için tetik direnci ayrıca açılabilir. Darbe yönü iki motorun titreşim ağırlıklarını değiştirir.
+
+### İki kişilik sunucu, kayıt ve sıralama
+
+Tarayıcı sürümünde bu özellikler için Bun kurulu bir bilgisayarda proje klasöründen çalıştır.
+
+```sh
+bun run online
+```
+
+Hazır KOR.html sunulur. Aynı bilgisayardan http://127.0.0.1:5173 adresine gir. Nöbet evi → İki oyuncu bölümünde oda aç. Kodu ikinci oyuncuya ilet. İkinci oyuncu aynı sunucuda kodu girip Katıl seçer. Ev sahibi ana menüye dönüp seferi başlatır. İkinci oyuncu destek atıcısıdır. WASD ve ok tuşları veya çubuklarla hareket edip J veya RT ile ateş eder. Esc ile ayrılır. Düşmanlar ev sahibini hedefler. İlerleme, yükseltmeler ve sağlık ev sahibinde yönetilir. Ev sahibi duraklattığında destek oyuncusu bekler. Tarayıcı arka plana geçince oyun duraklayabilir.
+
+Sunucu varsayılan olarak yalnızca bu bilgisayarda dinler. Uzak oyuncular için aynı sunucuyu erişim denetimli bir HTTPS ters vekilinin arkasında, WebSocket aktarımıyla çalıştır. KOR_ORIGIN değerini tarayıcıdaki tam köke ayarla. Örnek komut `KOR_ORIGIN=https://oyun.example.org PORT=5173 bun run online`. Ortak hizmet veya herkese açık sunucu kurulmaz. Sıralama istemciden gelen skora güvenir. Sunucu güvenilen bir grup için tasarlanmıştır.
+
+Kayıt yüklemek için HTTPS veya localhost üzerinde en az 16 karakterli benzersiz bir parola gir. Kayıtlar istemcide şifrelenir. Diğer cihazda aynı sunucuda aynı parolayla Kaydı getir seçeneğini kullan. Onay verirsen yerel profil, ayarlar ve dalga kaydı değiştirilir. Kayıp parola kurtarılamaz. Sunucu verileri kor.sqlite içinde tutulur. Haftalık sıralama pazartesi UTC başlangıcında yenilenir. Puan her dalga için 100 ve yenilen her düşman için 10 puandır.
+
+### Masaüstü paketleri
+
+- Windows x64 çalıştırılabilir dosyası HTML oyununu içerir. Açıldığında yerel uygulama önbelleğine çıkarır ve Edge veya Chrome uygulama penceresinde açar. Uygun tarayıcı bulunamazsa varsayılan tarayıcıyı çağırır. Go ile yeniden derlemek için `sh tools/windows.sh` çalıştır.
+- Mac sürümünü yeniden üretmek için `sh tools/mac.sh` kullan. Her iki masaüstü paketi de çevrimdışı oynanır. Ağ özellikleri için yukarıdaki URL'yi kullan.
+
+
 ## v0.24 · Oyun kolu ve menüler
 
 Kayıt varsa ana menü **Devam et** satırında açılır. **Yeni sefer** mevcut dalga kaydının üzerine yazar.

@@ -46,15 +46,27 @@ export function nightSky() {
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { day: { value: 0 }, clouds: { value: map } },
+      uniforms: {
+        cloudTime: { value: 0 },
+        day: { value: 0 },
+        clouds: { value: map },
+      },
       vertexShader:
         "varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader: `varying vec3 dir;uniform sampler2D clouds;uniform float day;
+      fragmentShader: `varying vec3 dir;uniform sampler2D clouds;uniform float day,cloudTime;
  void main(){
  vec3 d=normalize(dir);
  float y=max(d.y,0.);
  vec2 uv=d.xz/(y+.1)*.22;
  float cloud=smoothstep(.54,.98,texture2D(clouds,uv).r);
+ float mass=0.;
+ for(int j=0;j<8;j++){
+ float h=float(j)*.041;
+ vec2 rayUv=uv*(1.+h)+vec2(h*.064+cloudTime*.0012,h*.025);
+ float density=texture2D(clouds,rayUv).r*.73+texture2D(clouds,rayUv*2.6).r*.27;
+ mass+=(1.-mass)*smoothstep(.57+h*.31,.91,density)*.27;
+ }
+ cloud=mix(cloud,mass,.7);
  float moon=pow(max(dot(d,normalize(vec3(17.,26.,-50.))),0.),24.);
  vec3 sky=mix(vec3(.046,.082,.124),vec3(.002,.006,.019),smoothstep(.0,.6,y));
  vec3 axis=normalize(vec3(17.,26.,-50.));
