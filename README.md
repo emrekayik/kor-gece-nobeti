@@ -63,6 +63,18 @@ Sunucu varsayılan olarak yalnızca bu bilgisayarda dinler. Uzak oyuncular için
 
 Kayıt yüklemek için HTTPS veya localhost üzerinde en az 16 karakterli benzersiz bir parola gir. Kayıtlar istemcide şifrelenir. Diğer cihazda aynı sunucuda aynı parolayla Kaydı getir seçeneğini kullan. Onay verirsen yerel profil, ayarlar ve dalga kaydı değiştirilir. Kayıp parola kurtarılamaz. Sunucu verileri kor.sqlite içinde tutulur. Haftalık sıralama pazartesi UTC başlangıcında yenilenir. Puan her dalga için 100 ve yenilen her düşman için 10 puandır.
 
+### patch.gg
+
+Patch sürümü tek oyunculu HTML oyunudur; Patch sunucusuna ağ veya WebSocket özelliği eklemez.
+
+```sh
+bun run patch:prepare
+bun run patch:validate
+bun run patch:publish
+```
+
+`patch:prepare` komutu oyunu derleyip tek sayfalı dağıtımı `dist-patch/index.html` olarak oluşturur. Dağıtım klasörüne proje ve sürüm bilgilerini içeren `patch.json` de yazılır. Patch sürümünde çevrim içi oda ve sunucu özellikleri kapalıdır. Patch'e yayınlamadan önce `PCH_TOKEN` ortamına `publish` kapsamlı bir API anahtarı tanımlayabilirsin. Tarife ek bir alan gerekmez; üst seviyede `index.html` bulunması tarayıcı oyununu tanımlar.
+
 ### Masaüstü paketleri
 
 - Windows x64 çalıştırılabilir dosyası HTML oyununu içerir. Açıldığında yerel uygulama önbelleğine çıkarır ve Edge veya Chrome uygulama penceresinde açar. Uygun tarayıcı bulunamazsa varsayılan tarayıcıyı çağırır. Go ile yeniden derlemek için `sh tools/windows.sh` çalıştır.

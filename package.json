@@ -7,7 +7,10 @@
     "build": "bun build.ts",
     "dev": "bun --hot build.ts --serve",
     "online": "bun server.ts",
-    "test": "bun test.ts"
+    "test": "bun test.ts",
+    "patch:prepare": "bun build.ts && python3 .github/stage-patch.py",
+    "patch:validate": "npx --yes @patchgg/cli validate dist-patch",
+    "patch:publish": "npx --yes @patchgg/cli publish dist-patch"
   },
   "dependencies": {
     "cannon-es": "0.20.0",
